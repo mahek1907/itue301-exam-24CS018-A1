@@ -1,25 +1,20 @@
 
-const statusColors = {
-  booked: 'blue',
-  'checked-in': 'teal',
-  'in-consultation': 'orange',
-  completed: 'green',
-  cancelled: 'grey'
-};
-
-// Format date as DD/MM/YYYY
 function formatDate(date) {
-
   if (!date) return '';
-
-  const datePart = String(date).slice(0, 10);
-  const [year, month, day] = datePart.split('-');
-
+  const [year, month, day] = String(date).slice(0, 10).split('-');
   return `${day}/${month}/${year}`;
 }
 
-export default function AppointmentCard({
+const statusColors = {
+  booked: { background: '#e5f1ff', color: '#2879d0' },
+  'checked-in': { background: '#e0f7f4', color: '#138b7b' },
+  'in-consultation': { background: '#fff0df', color: '#d98220' },
+  completed: { background: '#e4f7eb', color: '#21864b' },
+  cancelled: { background: '#eeeeee', color: '#777777' }
+};
 
+export default function AppointmentCard({
+  appointmentId,
   appointmentNo,
   doctorName,
   date,
@@ -28,62 +23,48 @@ export default function AppointmentCard({
   status,
   fee,
   onCancel
-
 }) {
+  const badgeStyle = statusColors[status] || statusColors.booked;
 
   return (
-    <div className="appointment-card">
-
+    <article className="appointment-card">
       <div className="card-header">
-
         <span className="appointment-number">
           {appointmentNo}
         </span>
 
-        <span className={`status-pill ${statusColors[status] || 'grey'}`}>
+        <span
+          className="status-pill"
+          style={{
+            background: badgeStyle.background,
+            color: badgeStyle.color
+          }}
+        >
           {status}
         </span>
-
       </div>
 
-      <h3>{doctorName}</h3>
-
       <div className="appointment-details">
+        <h3>{doctorName}</h3>
+        <p><strong>Date:</strong> {formatDate(date)}</p>
+        <p><strong>Time:</strong> {timeSlot}</p>
+        <p><strong>Visit type:</strong> {visitType}</p>
+        <p><strong>Fee:</strong> ₹{fee}</p>
 
-        <p>
-          <strong>Date:</strong> {formatDate(date)}
-        </p>
-
-        <p>
-          <strong>Time:</strong> {timeSlot}
-        </p>
-
-        <p>
-          <strong>Visit Type:</strong> {visitType}
-
-          {visitType === 'video' && (
-            <span className="video-tag">
-              VIDEO
-            </span>
-          )}
-
-        </p>
-
-        <p>
-          <strong>Fee:</strong> ₹{fee}
-        </p>
-
+        {visitType === 'video' && (
+          <span className="video-tag">VIDEO</span>
+        )}
       </div>
 
       {status === 'booked' && (
         <button
+          type="button"
           className="cancel-btn"
-          onClick={() => onCancel(appointmentNo)}
+          onClick={() => onCancel(appointmentId)}
         >
-          Cancel
+          Cancel Appointment
         </button>
       )}
-
-    </div>
+    </article>
   );
 }
