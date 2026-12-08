@@ -1,120 +1,80 @@
-
-import { useEffect, useState } from 'react';
-import { useAuth } from '../context/AuthContext';
-
-const API = import.meta.env.VITE_API_URL;
-
-const TIME_SLOTS = [
-  '09:00', '09:30', '10:00', '10:30',
-  '11:00', '11:30', '12:00', '12:30'
-];
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { apiRequest } from '../api';
+import useAuth from '../context/useAuth';
 
 export default function BookAppointmentPage() {
   const { token } = useAuth();
-
-  const [doctor, setDoctor] = useState('');
+  const navigate = useNavigate();
+  const [doctorId, setDoctorId] = useState('');
   const [date, setDate] = useState('');
-  const [timeSlot, setTimeSlot] = useState('09:00');
+  const [timeSlot, setTimeSlot] = useState('');
+  const [minimumDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [visitType, setVisitType] = useState('in-person');
-
   const [doctors, setDoctors] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [timeSlots, setTimeSlots] = useState([]);
+  const [loadingDoctors, setLoadingDoctors] = useState(true);
   const [booking, setBooking] = useState(false);
-
   const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [success, setSuccess] = useState(null);
 
-  // Fetch available doctors
   useEffect(() => {
+    let active = true;
     async function loadDoctors() {
       try {
-        const response = await fetch(`${API}/doctors`);
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.message || 'Unable to load doctors');
-        }
-
-        const doctorList = Array.isArray(data)
-          ? data
-          : data.doctors || [];
-
-        setDoctors(doctorList.filter(d => d.isAvailable));
-      } catch (err) {
-        setError(err.message);
+        const data = await apiRequest('/doctors');
+        if (!active) return;
+        setDoctors(data.doctors || []);
+        setTimeSlots(data.timeSlots || []);
+      } catch (requestError) {
+        if (active) setError(requestError.message || 'Unable to load doctors.');
       } finally {
-        setLoading(false);
+        if (active) setLoadingDoctors(false);
       }
     }
-
     loadDoctors();
+    return () => { active = false; };
   }, []);
 
-  // Find selected doctor
-  const selectedDoctor = doctors.find(d => d._id === doctor);
+  const selectedDoctor = doctors.find(doctor => doctor._id === doctorId);
+  const estimatedFee = useMemo(() => {
+    if (!selectedDoctor) return null;
+    return visitType === 'video' ? Math.round(selectedDoctor.consultationFee * 0.8) : selectedDoctor.consultationFee;
+  }, [selectedDoctor, visitType]);
 
-  // Calculate fee during render
-  const payableFee = selectedDoctor
-    ? Math.round(
-        selectedDoctor.consultationFee *
-        (visitType === 'video' ? 0.8 : 1)
-      )
-    : 0;
-
-  // Submit appointment
-  async function handleBooking(e) {
-    e.preventDefault();
+  async function handleBooking(event) {
+    event.preventDefault();
+    setError('');
+    setSuccess(null);
+    if (!selectedDoctor?.isAvailable) {
+      setError('Please choose a doctor who is currently available.');
+      return;
+    }
 
     setBooking(true);
-    setError('');
-    setMessage('');
-
     try {
-      const response = await fetch(`${API}/appointments`, {
+      const data = await apiRequest('/appointments', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          doctorId: doctor,
-          date,
-          timeSlot,
-          visitType
-        })
+        token,
+        body: { doctorId: selectedDoctor._id, date, timeSlot, visitType }
       });
-
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(
-          data.message || data.error || 'Booking failed'
-        );
-      }
-
-      // Read appointment number from server response
-      const appointmentNo =
-        data.appointment?.appointmentNo ||
-        data.appointmentNo;
-
-      if (!appointmentNo) {
-        throw new Error('Booking succeeded, but appointment number was not returned.');
-      }
-
-      setMessage(
-        `Appointment booked successfully! Your Appointment No: ${appointmentNo}`
-      );
-
-      setDoctor('');
-      setDate('');
-      setTimeSlot('09:00');
-      setVisitType('in-person');
-
-    } catch (err) {
-      setError(err.message);
+      const appointment = data.appointment;
+      if (!appointment?.appointmentNo) throw new Error('Booking completed but the appointment number was not returned.');
+      setSuccess(appointment);
+    } catch (requestError) {
+      setError(requestError.message || 'Unable to book this appointment.');
     } finally {
       setBooking(false);
     }
+  }
+
+  function viewAppointments() {
+    navigate('/my-appointments', {
+      state: {
+        appointmentNo: success.appointmentNo,
+        successMessage: 'Your appointment was booked successfully.'
+      }
+    });
   }
 
   return (
@@ -122,86 +82,68 @@ export default function BookAppointmentPage() {
       <div className="page-title">
         <span className="welcome-tag">PATIENT SERVICES</span>
         <h1>Book an Appointment</h1>
-        <p>Select your preferred doctor, date and time.</p>
+        <p>Choose an available doctor and a convenient appointment time.</p>
       </div>
 
       <form className="booking-card" onSubmit={handleBooking}>
-        <h2>Appointment Details</h2>
-
-        <label>Select Doctor</label>
-        <select
-          value={doctor}
-          onChange={e => setDoctor(e.target.value)}
-          required
-        >
-          <option value="">Choose a doctor</option>
-
-          {doctors.map(d => (
-            <option key={d._id} value={d._id}>
-              {d.name} — {d.specialization}
-              (₹{d.consultationFee})
+        <h2>Appointment details</h2>
+        <label htmlFor="doctor-select">Select doctor</label>
+        <select id="doctor-select" value={doctorId} onChange={event => { setDoctorId(event.target.value); setSuccess(null); }} required disabled={loadingDoctors}>
+          <option value="">{loadingDoctors ? 'Loading doctors...' : 'Choose a doctor'}</option>
+          {doctors.map(doctor => (
+            <option key={doctor._id} value={doctor._id} disabled={!doctor.isAvailable}>
+              {doctor.name} — {doctor.specialization} · ₹{doctor.consultationFee} · {doctor.isAvailable ? 'Available' : 'Unavailable'}
             </option>
           ))}
         </select>
 
+        {selectedDoctor && (
+          <div className={`doctor-selection ${selectedDoctor.isAvailable ? '' : 'doctor-unavailable'}`}>
+            <div><strong>{selectedDoctor.name}</strong><span>{selectedDoctor.specialization}</span></div>
+            <span className="availability-label">{selectedDoctor.isAvailable ? 'Available for booking' : 'Currently unavailable'}</span>
+          </div>
+        )}
+
         <div className="form-row">
           <div>
-            <label>Select Date</label>
-            <input
-              type="date"
-              min={new Date().toLocaleDateString('en-CA')}
-              value={date}
-              onChange={e => setDate(e.target.value)}
-              required
-            />
+            <label htmlFor="appointment-date">Appointment date</label>
+            <input id="appointment-date" type="date" min={minimumDate} value={date} onChange={event => setDate(event.target.value)} required />
           </div>
-
           <div>
-            <label>Time Slot</label>
-            <select
-              value={timeSlot}
-              onChange={e => setTimeSlot(e.target.value)}
-            >
-              {TIME_SLOTS.map(slot => (
-                <option key={slot} value={slot}>
-                  {slot}
-                </option>
-              ))}
+            <label htmlFor="appointment-time">Time slot</label>
+            <select id="appointment-time" value={timeSlot} onChange={event => setTimeSlot(event.target.value)} required disabled={!timeSlots.length}>
+              <option value="">Choose a time</option>
+              {timeSlots.map(slot => <option key={slot} value={slot}>{slot}</option>)}
             </select>
           </div>
         </div>
 
-        <label>Visit Type</label>
-        <select
-          value={visitType}
-          onChange={e => setVisitType(e.target.value)}
-        >
+        <label htmlFor="visit-type">Visit type</label>
+        <select id="visit-type" value={visitType} onChange={event => setVisitType(event.target.value)}>
           <option value="in-person">In-person</option>
           <option value="video">Video</option>
         </select>
 
         <div className="fee-box">
-          <span>Payable fee:</span>
-          <strong>₹{payableFee}</strong>
+          <div><span>Estimated consultation fee</span><small>Final fee is calculated by the clinic server.</small></div>
+          <strong>{estimatedFee === null ? '—' : `₹${estimatedFee}`}</strong>
         </div>
 
-        {loading && <p>Loading doctors...</p>}
-
-        {error && (
-          <p className="error-message">{error}</p>
+        {loadingDoctors && <p className="loading-inline" role="status">Loading doctors and appointment availability...</p>}
+        {!loadingDoctors && !doctors.length && !error && <p className="empty-inline">No doctors are listed yet. Please check back later.</p>}
+        {error && <p className="error-message" role="alert">{error}</p>}
+        {success && (
+          <div className="success-message" role="status">
+            <strong>Appointment booked!</strong>
+            <span>Your appointment number is <b>{success.appointmentNo}</b>. Final fee: ₹{success.fee}.</span>
+            <button type="button" className="text-button" onClick={viewAppointments}>View my appointments</button>
+          </div>
         )}
-
-        {message && (
-          <p className="success-message">{message}</p>
-        )}
-
-        <button
-          type="submit"
-          className="primary-btn"
-          disabled={loading || booking || !selectedDoctor}
-        >
-          {booking ? 'Booking...' : 'Confirm Appointment'}
+        {timeSlots.length === 0 && !loadingDoctors && <p className="error-message">Appointment times are unavailable. Please reload the page and try again.</p>}
+        <button type="submit" className="primary-btn" disabled={loadingDoctors || booking || !selectedDoctor?.isAvailable || !timeSlots.length}>
+          {booking ? 'Booking appointment...' : 'Confirm appointment'}
         </button>
+        <p className="form-footer"><Link to="/my-appointments">View my appointments</Link></p>
       </form>
     </main>
   );

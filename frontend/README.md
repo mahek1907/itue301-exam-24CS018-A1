@@ -33,11 +33,14 @@ frontend/
 │   │   ├── NavBar.jsx
 │   │   └── ProtectedRoute.jsx
 │   │
+│   ├── api.js
 │   ├── context/
 │   │   └── AuthContext.jsx
 │   │
 │   ├── pages/
 │   │   ├── LoginPage.jsx
+│   │   ├── RegisterPage.jsx
+│   │   ├── PatientDashboard.jsx
 │   │   ├── BookAppointmentPage.jsx
 │   │   ├── MyAppointmentsPage.jsx
 │   │   └── DoctorPanel.jsx
@@ -118,9 +121,19 @@ The application contains the following pages:
 
 ### Login Page
 
-- Provides email and password authentication.
-- Allows users to log into their accounts.
-- Redirects users based on their assigned role.
+- Provides email and password authentication using the Express API.
+- Redirects patient and doctor accounts to their role-specific dashboard.
+- Clears expired sessions and returns API authentication errors to the user.
+
+### Patient Registration
+
+- Creates patient-only accounts through the backend.
+- Validates required details and signs the new patient in after registration.
+
+### Patient Dashboard
+
+- Displays the patient's appointment totals and next upcoming visit from the API.
+- Links to appointment booking and appointment history.
 
 ### Book Appointment Page
 
@@ -139,8 +152,9 @@ The application contains the following pages:
 
 ### Doctor Panel
 
-- Provides a separate doctor workspace.
-- Displays a heading and placeholder for appointment status updates.
+- Loads appointments assigned to the authenticated doctor's linked profile.
+- Shows patient contact details, appointment summaries, filters and availability.
+- Advances appointment status through the permitted sequence.
 - Accessible only to authenticated doctors.
 
 ## 2. Reusable Components

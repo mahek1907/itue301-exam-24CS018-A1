@@ -17,14 +17,17 @@ export default function AppointmentCard({
   appointmentId,
   appointmentNo,
   doctorName,
+  specialization,
   date,
   timeSlot,
   visitType,
   status,
   fee,
-  onCancel
+  onCancel,
+  cancelling
 }) {
   const badgeStyle = statusColors[status] || statusColors.booked;
+  const statusLabel = status.replaceAll('-', ' ');
 
   return (
     <article className="appointment-card">
@@ -35,17 +38,19 @@ export default function AppointmentCard({
 
         <span
           className="status-pill"
+          aria-label={`Appointment status: ${statusLabel}`}
           style={{
             background: badgeStyle.background,
             color: badgeStyle.color
           }}
         >
-          {status}
+          {statusLabel}
         </span>
       </div>
 
       <div className="appointment-details">
         <h3>{doctorName}</h3>
+        {specialization && <p><strong>Specialization:</strong> {specialization}</p>}
         <p><strong>Date:</strong> {formatDate(date)}</p>
         <p><strong>Time:</strong> {timeSlot}</p>
         <p><strong>Visit type:</strong> {visitType}</p>
@@ -60,9 +65,12 @@ export default function AppointmentCard({
         <button
           type="button"
           className="cancel-btn"
-          onClick={() => onCancel(appointmentId)}
+          onClick={() => {
+            if (window.confirm(`Cancel appointment ${appointmentNo}?`)) onCancel(appointmentId);
+          }}
+          disabled={cancelling}
         >
-          Cancel Appointment
+          {cancelling ? 'Cancelling...' : 'Cancel appointment'}
         </button>
       )}
     </article>
